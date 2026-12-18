@@ -5,8 +5,8 @@
 var assert = require('assert')
     , DragDrop = milo.util.dragDrop;
 
-var ENCODED_TYPE = 'x-application/milo/component-meta/9n4n6x31dtj62wk4/dnmprvuz64u38dhr6cr30dhm6gvk8/fch76x3tdhjq68hubdxj4tvjdxuq08hu49tpjvk7dhjj4b12d5j24eh264uk28hc49q62vb548x24u3mdnp5ywved5r70tbmbxtpjvk7dhjj4zax5gh6jwucd5v6a8hueht7atbx';
-var COMP_META = {"compClass":"MIStandard","compName":"milo_1446830064474","params":{"styles":[{"group":"single","id":"151","name":"html_snippet_single"}],"isLive":true},"metaDataType": ENCODED_TYPE,"metaData":{"blah":"yo"}};
+var COMP_META = {"compClass":"MIStandard","compName":"milo_1446830064474","params":{"styles":[{"group":"single","id":"151","name":"html_snippet_single"}],"isLive":true},"metaData":{"blah":"yo"}};
+var metaRef;
 var SERVICE_MESSAGES = ['dragenter', 'dragin', 'dragover', 'dragover', 'dragover', 'dragover', 'dragover', 'dragdropcompleted', 'drop'];
 
 
@@ -74,10 +74,16 @@ describe('Drop facet', function() {
     }
 
     beforeEach(function() {
-
+        metaRef = 'milo-dnd:v1:' + (Date.now() + 60000) + ':0123456789abcdef0123456789abcdef:meta';
+        COMP_META.metaDataType = 'x-application/milo/component-meta/' + metaRef;
+        localStorage.setItem(metaRef, JSON.stringify({
+            compClass: COMP_META.compClass, compName: COMP_META.compName,
+            params: COMP_META.params, data: JSON.stringify(COMP_META.metaData)
+        }));
     });
 
     afterEach(function() {
+        localStorage.removeItem(metaRef);
         component && component.destroy();
         component = undefined;
         parentComponent && parentComponent.destroy();
@@ -151,10 +157,10 @@ function createAndDispatchEvent(comp, name, time) {
     var evt = new Event(name);
     evt.dataTransfer = {
         items: [],
-        types: ['text/html', 'x-application/milo/component', ENCODED_TYPE]
+        types: ['text/html', 'x-application/milo/component', COMP_META.metaDataType]
     };
     evt.dataTransfer.getData = function getData(dataType) {
-        return {blah: 'yo'};
+        return dataType === COMP_META.metaDataType ? metaRef : '';
     };
     _.delay(function () {
         comp.el.dispatchEvent(evt);
