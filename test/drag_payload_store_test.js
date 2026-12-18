@@ -14,7 +14,6 @@ describe('DragPayloadStore', function () {
         values = new Map();
         win = {
             Date: { now: function () { return now; } },
-            crypto: { randomUUID: require('crypto').randomUUID },
             localStorage: {
                 get length() { return values.size; },
                 key: function (i) { return Array.from(values.keys())[i]; },
@@ -26,6 +25,20 @@ describe('DragPayloadStore', function () {
             clearTimeout: function (id) { delete timers[id - 1]; }
         };
         store = new DragPayloadStore(win);
+    });
+
+    it('distinguishes simultaneous drags even with identical random suffixes', function () {
+        var random = Math.random;
+        try {
+            Math.random = function () { return 0; };
+            var first = store.begin().put('component', 'first');
+            var second = new DragPayloadStore(win).begin().put('component', 'second');
+            assert.notStrictEqual(first, second);
+            assert.strictEqual(store.read(first, 'component'), 'first');
+            assert.strictEqual(store.read(second, 'component'), 'second');
+        } finally {
+            Math.random = random;
+        }
     });
 
     it('shares a short reference across readers without consuming the payload', function () {

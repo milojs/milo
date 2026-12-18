@@ -16,7 +16,6 @@ describe('DragDrop payload transport', function () {
         storage = new Map();
         global.window = {
             Date: Date,
-            crypto: require('crypto'),
             localStorage: {
                 get length() { return storage.size; },
                 key: function (i) { return Array.from(storage.keys())[i]; },
@@ -111,7 +110,7 @@ describe('DragDrop payload transport', function () {
         var fields = { compClass: 'ImageÉditor', compName: 'Photo🐈' };
         var type = writer.setComponentMetaFields(fields, { id: 1 }, 'Caption');
         assert.strictEqual(storage.size, 1);
-        assert(/^milo-dnd:v1:\d{13}:[a-f0-9]{32}:meta$/.test(native.get(type)));
+        assert(/^milo-dnd:v1:\d{13}:drag-\d+-[a-z0-9]{5}:meta$/.test(native.get(type)));
         assert.strictEqual(type, 'x-application/milo/component-meta/' + native.get(type));
         assert.deepStrictEqual(new DragDrop(event).getComponentMeta(), {
             compClass: fields.compClass, compName: fields.compName, params: { id: 1 },

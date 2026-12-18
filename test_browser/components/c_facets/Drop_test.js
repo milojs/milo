@@ -74,7 +74,7 @@ describe('Drop facet', function() {
     }
 
     beforeEach(function() {
-        metaRef = 'milo-dnd:v1:' + (Date.now() + 60000) + ':0123456789abcdef0123456789abcdef:meta';
+        metaRef = 'milo-dnd:v1:' + (Date.now() + 60000) + ':drag-1-abc12:meta';
         COMP_META.metaDataType = 'x-application/milo/component-meta/' + metaRef;
         localStorage.setItem(metaRef, JSON.stringify({
             compClass: COMP_META.compClass, compName: COMP_META.compName,

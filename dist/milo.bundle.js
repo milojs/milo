@@ -8396,9 +8396,16 @@ function isReady() {
 
 var lifetime = 5 * 60 * 1000
     , gracePeriod = 5000
-    , referencePattern = /^milo-dnd:v1:(\d{13}):[0-9a-f]{32}:(component|scratch|meta)$/;
+    , referencePattern = /^milo-dnd:v1:(\d{13}):drag-\d+-[a-z0-9]{5}:(component|scratch|meta)$/;
 
 module.exports = DragPayloadStore;
+
+var dragCounter = 0;
+
+function getDragId() {
+    var suffix = (Math.random().toString(36).slice(2) + '00000').slice(0, 5);
+    return 'drag-' + (++dragCounter) + '-' + suffix;
+}
 
 /**
  * Keeps large serialized drag payloads out of the browser's DataTransfer object.
@@ -8406,12 +8413,13 @@ module.exports = DragPayloadStore;
  * reference in DataTransfer. A drop target sharing that storage can read the
  * original string synchronously, even in another same-origin frame or tab.
  *
- * Each drag has a random ID and an expiry time. Each payload has its own slot
+ * Each drag has a counter-based ID with a random suffix and an expiry time.
+ * Each payload has its own slot
  * within that drag. The versioned reference doubles as the storage key, so
  * readers need neither the source's store instance nor a separate lookup table.
  *
  * @constructor
- * @param {Window} [win=window] Window providing storage, randomness and timers.
+ * @param {Window} [win=window] Window providing storage and timers.
  */
 function DragPayloadStore(win) {
     win = win || window;
@@ -8423,12 +8431,12 @@ function DragPayloadStore(win) {
      * source window closes before cleanup runs.
      *
      * @returns {{put: Function, finish: Function}} Writer for this drag only.
-     * @throws {Error} If storage access or random ID generation fails.
+    * @throws {Error} If storage access fails.
      */
     this.begin = function () {
         var storage = win.localStorage;
         var expires = win.Date.now() + lifetime;
-        var id = win.crypto.randomUUID().replace(/-/g, '');
+        var id = getDragId();
         var prefix = 'milo-dnd:v1:' + expires + ':' + id + ':';
         var keys = [];
         var finished = false;
