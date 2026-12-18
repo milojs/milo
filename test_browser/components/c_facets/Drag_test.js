@@ -8,12 +8,6 @@ var assert = require('assert')
 var EXPECTED_SERVICE_MESSAGES = ['dragdropstarted', 'dragdropcompleted', 'completedragdrop'];
 var COMP_STATE = {"compName":"milo_1448036215160","compClass":"DragComponent","extraFacets":[],"facetsStates":{},"outerHTML":"<div ml-bind=\"DragComponent:milo_1448036215160\"><span>test</span></div>"};
 
-var DATA_TYPES = {
-    'x-application/milo/component': '{"compName":"milo_1448036215160","compClass":"DragComponent","extraFacets":[],"facetsStates":{},"outerHTML":"<div ml-bind=\"DragComponent:milo_1448036215160\"><span>test</span></div>"}', 
-    'text/html': '<div ml-bind="DragComponent:milo_1448036215160" draggable="true"><span>test</span></div>', 
-    'x-application/milo/component-meta/8ht62tu3dxpq0vvecnq78/dnmprvuz64u38e1g6cv34c9n64v30/fdyg': undefined
-};
-
 
 describe('Drag facet', function() {
     var ACTUAL_DATA_TYPES = {};
@@ -42,7 +36,10 @@ describe('Drag facet', function() {
 
         _.delay(function () {
             assert.deepEqual(DDServiceMessages, EXPECTED_SERVICE_MESSAGES);
-            //assert.deepEqual(ACTUAL_DATA_TYPES, DATA_TYPES);
+            assert(/^milo-dnd:v1:/.test(ACTUAL_DATA_TYPES[DragDrop.componentDataType()]));
+            assert(Object.keys(ACTUAL_DATA_TYPES).some(function (type) {
+                return type === 'x-application/milo/component-meta/' + ACTUAL_DATA_TYPES[type];
+            }));
             done();
         }, 150);
     });
@@ -51,7 +48,6 @@ describe('Drag facet', function() {
         var evt = new Event(name);
         evt.dataTransfer = { items: [] };
         evt.dataTransfer.setData = function getData(type, data) {
-            assert(DATA_TYPES.hasOwnProperty(type));
             ACTUAL_DATA_TYPES[type] = data;
         };
         _.delay(function () {

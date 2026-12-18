@@ -510,7 +510,7 @@ function BindAttribute$$setInfo(el, componentClass, componentName, componentFace
     attr.decorate();
 }
 
-},{"../config":43,"../util/component_name":55,"./a_class":5,"milo-core":88}],5:[function(require,module,exports){
+},{"../config":43,"../util/component_name":54,"./a_class":5,"milo-core":88}],5:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -981,7 +981,7 @@ function createBinderScope(scopeEl, scopeObjectFactory, rootScope, bindRootEleme
     }
 }
 
-},{"./attributes/a_bind":4,"./components/c_info":33,"./components/c_registry":34,"./components/scope":42,"./util/dom":59,"milo-core":88}],10:[function(require,module,exports){
+},{"./attributes/a_bind":4,"./components/c_info":33,"./components/c_registry":34,"./components/scope":42,"./util/dom":58,"milo-core":88}],10:[function(require,module,exports){
 'use strict';
 
 var coreClasses = require('milo-core').classes;
@@ -1651,6 +1651,7 @@ var FacetedObject = require('../abstract/faceted_object')
     , miloComponentName = require('../util/component_name')
     , logger = miloCore.util.logger
     , domUtils = require('../util/dom')
+    , DragDrop = require('../util/dragdrop')
     , BindAttribute = require('../attributes/a_bind')
     , Scope = require('./scope')
     , DOMStorage = require('../util/storage');
@@ -2074,12 +2075,13 @@ function _createComponentWrapElement(state, newUniqueName) {
  * @param {DataTransfer} dataTransfer Data transfer
  */
 function Component$$createFromDataTransfer(dataTransfer) {
-    var dataType = _.find(dataTransfer.types, function (type) {
+    var drag = new DragDrop({ dataTransfer: dataTransfer });
+    var dataType = drag.isComponent() ? DragDrop.componentDataType() : _.find(dataTransfer.types, function (type) {
         return COMPONENT_DATA_TYPE_REGEX.test(type);
     });
     if (!dataType) return;
 
-    var state = _.jsonParse(dataTransfer.getData(dataType));
+    var state = _.jsonParse(drag.getData(dataType));
     if (!state) return;
 
     return Component.createFromState(state, undefined, true);
@@ -2590,7 +2592,7 @@ function Component$isDestroyed() {
     return !!this._destroyed;
 }
 
-},{"../abstract/faceted_object":2,"../attributes/a_bind":4,"../binder":9,"../config":43,"../util/component_name":55,"../util/dom":59,"../util/storage":69,"./c_facets/cf_registry":32,"./c_utils":35,"./scope":42,"milo-core":88}],17:[function(require,module,exports){
+},{"../abstract/faceted_object":2,"../attributes/a_bind":4,"../binder":9,"../config":43,"../util/component_name":54,"../util/dom":58,"../util/dragdrop":62,"../util/storage":69,"./c_facets/cf_registry":32,"./c_utils":35,"./scope":42,"milo-core":88}],17:[function(require,module,exports){
 'use strict';
 
 /**
@@ -3011,7 +3013,7 @@ function Container$remove(comp) {
     this.owner.el.removeChild(comp.el);
 }
 
-},{"../../binder":9,"../../util/dom":59,"../c_facet":17,"../scope":42,"./cf_registry":32,"milo-core":88}],19:[function(require,module,exports){
+},{"../../binder":9,"../../util/dom":58,"../c_facet":17,"../scope":42,"./cf_registry":32,"milo-core":88}],19:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -3230,7 +3232,7 @@ Path.prototype.del = function() {
     this.set(null);
 };
 
-},{"../../util/create_facet_class":57,"milo-core":88}],20:[function(require,module,exports){
+},{"../../util/create_facet_class":56,"milo-core":88}],20:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -4254,7 +4256,7 @@ function hasTextAfterSelection() {
     return isText;
 }
 
-},{"../../attributes/a_bind":4,"../../util/dom":59,"../c_facet":17,"./cf_registry":32,"milo-core":88}],22:[function(require,module,exports){
+},{"../../attributes/a_bind":4,"../../util/dom":58,"../c_facet":17,"./cf_registry":32,"milo-core":88}],22:[function(require,module,exports){
 'use strict';
 
 // <a name="components-facets-drag"></a>
@@ -4275,7 +4277,7 @@ var ComponentFacet = require('../c_facet')
  * Drag facet supports the following configuration parameters:
  *
  *  - meta: object with properties
- *      - params: object of key-value pairs that will be passed in metadata data type (can also be function or method name that returns this object). See config.dragDrop.dataTypes.componentMetaTemplate
+ *      - params: metadata available during hover (an object, function or method name)
  *      - data: data that will be stored in the above meta data type (or function)
  *  - allowedEffects: string (or function) as specified here: https://developer.mozilla.org/en-US/docs/DragDrop/Drag_Operations#dragstart
  *  - dragImage:
@@ -4304,7 +4306,6 @@ function Drag$init() {
     ComponentFacet.prototype.init.apply(this, arguments);
 
     this._createMessageSourceWithAPI(DOMEventsSource);
-    this._dragData = {};
 
     var dataTypeInfo = this.config._dataTypeInfo || '';
     this._dataTypeInfo = typeof dataTypeInfo == 'function'
@@ -4403,9 +4404,11 @@ function onDragStart(eventType, event) {
     var owner = this.owner;
     var dt = new DragDrop(event);
 
-    this._dragData = dt.setComponentState(owner);
+    dt.setComponentState(owner);
+    if (dt.payloadFailed) return;
     setMeta.call(this);
     setAdditionalDataTypes.call(this);
+    if (dt.payloadFailed) return;
     _setAllowedEffects.call(this, dt);
 
     _toggleDragCls.call(this, true);
@@ -4420,8 +4423,7 @@ function onDragStart(eventType, event) {
         var params = getMetaData.call(this, 'params')
             , data = getMetaData.call(this, 'data');
 
-        this._dragMetaDataType = dt.setComponentMeta(owner, params, data);
-        this._dragMetaData = data;
+        dt.setComponentMeta(owner, params, data);
     }
 
     function getMetaData(property) {
@@ -4432,13 +4434,12 @@ function onDragStart(eventType, event) {
 
     function setAdditionalDataTypes() {
         if (this.config.dataTypes) {
-            this._dataTypesData = _.mapKeys(this.config.dataTypes, function (getDataFunc, dataType) {
+            _.eachKey(this.config.dataTypes, function (getDataFunc, dataType) {
                 if (typeof getDataFunc == 'string') getDataFunc = owner[getDataFunc];
-                var data = getDataFunc.call(this.owner, dataType);
+                var data = getDataFunc.call(owner, dataType);
                 if (typeof data == 'object') data = JSON.stringify(data);
                 if (data) dt.setData(dataType, data);
-                return data;
-            }, this);
+            });
         }
     }
 }
@@ -4447,16 +4448,8 @@ function onDragStart(eventType, event) {
 function onDragging(eventType, event) {
     if (_dragIsDisabled.call(this, event)) return;
 
-    var dt = new DragDrop(event);
-    dt.setComponentState(this.owner, this._dragData);
-    dt.setData(this._dragMetaDataType, this._dragMetaData);
-    if (this._dataTypesData) {
-        _.eachKey(this._dataTypesData, function(data, dataType) {
-            if (data) dt.setData(dataType, data);
-        });
-    }
-
-    _setAllowedEffects.call(this, dt);
+    // The browser's drag data store is writable only during dragstart.
+    _setAllowedEffects.call(this, new DragDrop(event));
 }
 
 
@@ -4650,6 +4643,8 @@ function Drop$isDropAllowed(dt, originalDropComponent) {
     if (dt.isComponent()) {
         var allowComps = allow && allow.components
             , meta = dt.getComponentMeta();
+
+        if (meta === null) return false;
 
         switch (typeof allowComps) {
             case 'undefined':
@@ -5525,7 +5520,7 @@ function List$destroy() {
     ComponentFacet.prototype.destroy.apply(this, arguments);
 }
 
-},{"../../binder":9,"../../config":43,"../../util/component_name":55,"../../util/dom":59,"../c_class":16,"../c_facet":17,"./cf_registry":32,"milo-core":88}],28:[function(require,module,exports){
+},{"../../binder":9,"../../config":43,"../../util/component_name":54,"../../util/dom":58,"../c_class":16,"../c_facet":17,"./cf_registry":32,"milo-core":88}],28:[function(require,module,exports){
 'use strict';
 
 var ComponentFacet = require('../c_facet')
@@ -5652,7 +5647,7 @@ function Options$destroy() {
     Options.super.destroy.apply(this, arguments);
 }
 
-},{"../../attributes/a_options":7,"../../util/create_facet_class":57,"milo-core":88}],30:[function(require,module,exports){
+},{"../../attributes/a_options":7,"../../util/create_facet_class":56,"milo-core":88}],30:[function(require,module,exports){
 'use strict';
 
 // <a name="components-facets-template"></a>
@@ -6014,7 +6009,7 @@ function hasContainerFacet(ComponentClass, extraFacetsClasses) {
     }
 }
 
-},{"../util/component_name":55,"./c_facets/cf_registry":32,"./c_registry":34,"./scope":42,"milo-core":88}],34:[function(require,module,exports){
+},{"../util/component_name":54,"./c_facets/cf_registry":32,"./c_registry":34,"./scope":42,"milo-core":88}],34:[function(require,module,exports){
 'use strict';
 
 var ClassRegistry = require('../abstract/registry')
@@ -6373,6 +6368,7 @@ function inputChangeEvent(el) {
 
 
 var miloCore = require('milo-core')
+    , DragDrop = require('../../util/dragdrop')
     , MessengerAPI = miloCore.classes.MessengerAPI
     , _ = miloCore.proto;
 
@@ -6417,12 +6413,21 @@ function filterSourceMessage(sourceMessage, message, data) { // data is DOM even
     } else if (sourceMessage == 'dragleave' && message == 'dragout') {
         ok = this._currentTarget == data.target;
         if (ok) resetFilterVars.call(this);
-    } else if (sourceMessage == 'drop') resetFilterVars.call(this);
+    } else if (sourceMessage == 'drop') {
+        resetFilterVars.call(this);
+        // Never notify the source of a successful move if the payload is gone.
+        if (data.dataTransfer && new DragDrop(data).hasMissingPayload()) {
+            data.preventDefault();
+            data.stopPropagation();
+            data.dataTransfer.dropEffect = 'none';
+            return false;
+        }
+    }
 
     return ok;
 }
 
-},{"milo-core":88}],40:[function(require,module,exports){
+},{"../../util/dragdrop":62,"milo-core":88}],40:[function(require,module,exports){
 'use strict';
 
 var DOMEmitterSource = require('../../services/dom_source')
@@ -6801,7 +6806,7 @@ function Scope$$rename(obj, name, renameInScope) {
         obj.name = name;
 }
 
-},{"../util/component_name":55,"milo-core":88}],43:[function(require,module,exports){
+},{"../util/component_name":54,"milo-core":88}],43:[function(require,module,exports){
 'use strict';
 
 
@@ -6854,8 +6859,7 @@ config({
     dragDrop: {
         dataTypes: {
             component: 'x-application/milo/component',
-            componentMetaTemplate: 'x-application/milo/component-meta/%class/%name/%params',
-            componentMetaRegex: /^x\-application\/milo\/component\-meta\/([a-z0-9]+)\/([a-z0-9]+)\/([a-z0-9]*)$/,
+            componentMetaPrefix: 'x-application/milo/component-meta/'
         }
     },
     request: {
@@ -6978,7 +6982,7 @@ function loadView(el, removeAttribute, callback) {
     });
 }
 
-},{"./attributes/a_load":6,"./config":43,"./services/mail":49,"./util/dom":59,"./util/request":67,"milo-core":88}],45:[function(require,module,exports){
+},{"./attributes/a_load":6,"./config":43,"./services/mail":49,"./util/dom":58,"./util/request":67,"milo-core":88}],45:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -7068,7 +7072,7 @@ function destroy() {
     milo.util.destroy();
 }
 
-},{"../package.json":77,"./attributes":8,"./binder":9,"./classes":10,"./command":13,"./components/c_class":16,"./components/c_facet":17,"./components/classes/View":36,"./config":43,"./loader":44,"./registry":46,"./services/mail":49,"./services/window":52,"./use_facets":53,"./util":65,"./util/create_component_class":56,"./util/create_facet_class":57,"milo-core":88}],46:[function(require,module,exports){
+},{"../package.json":77,"./attributes":8,"./binder":9,"./classes":10,"./command":13,"./components/c_class":16,"./components/c_facet":17,"./components/classes/View":36,"./config":43,"./loader":44,"./registry":46,"./services/mail":49,"./services/window":52,"./use_facets":53,"./util":65,"./util/create_component_class":55,"./util/create_facet_class":56,"milo-core":88}],46:[function(require,module,exports){
 'use strict';
 
 /**
@@ -7433,192 +7437,6 @@ require('./components/c_facets/Transfer');
 },{"./components/c_facets/Container":18,"./components/c_facets/Css":19,"./components/c_facets/Data":20,"./components/c_facets/Dom":21,"./components/c_facets/Drag":22,"./components/c_facets/Drop":23,"./components/c_facets/Events":24,"./components/c_facets/Frame":25,"./components/c_facets/Item":26,"./components/c_facets/List":27,"./components/c_facets/ModelFacet":28,"./components/c_facets/Options":29,"./components/c_facets/Template":30,"./components/c_facets/Transfer":31}],54:[function(require,module,exports){
 'use strict';
 
-// This would be the place to edit if you want a different
-// Base32 implementation
-
-var alphabet = '0123456789abcdefghjkmnpqrtuvwxyz';
-var alias = { o:0, i:1, l:1, s:5 };
-var DOLLAR = String.fromCharCode(36);
-
-/**
- * Build a lookup table and memoize it
- *
- * Return an object that maps a character to its
- * byte value.
- */
-
-var lookup = function() {
-    var table = {};
-    // Invert 'alphabet'
-    for (var i = 0; i < alphabet.length; i++) {
-        table[alphabet[i]] = i;
-    }
-    // Splice in 'alias'
-    for (var key in alias) {
-        if (!alias.hasOwnProperty(key)) continue;
-        table[key] = table['' + alias[key]];
-    }
-    lookup = function() { return table; };
-    return table;
-};
-
-/**
- * A streaming encoder
- *
- *     var encoder = new base32.Encoder()
- *     var output1 = encoder.update(input1)
- *     var output2 = encoder.update(input2)
- *     var lastoutput = encode.update(lastinput, true)
- */
-
-function Encoder() {
-    var skip = 0; // how many bits we will skip from the first byte
-    var bits = 0; // 5 high bits, carry from one byte to the next
-
-    this.output = '';
-
-    // Read one byte of input
-    // Should not really be used except by "update"
-    this.readByte = function(byte) {
-        // coerce the byte to an int
-        if (typeof byte == 'string') byte = byte.charCodeAt(0);
-
-        if (skip < 0) { // we have a carry from the previous byte
-            bits |= (byte >> (-skip));
-        } else { // no carry
-            bits = (byte << skip) & 248;
-        }
-
-        if (skip > 3) {
-            // not enough data to produce a character, get us another one
-            skip -= 8;
-            return 1;
-        }
-
-        if (skip < 4) {
-            // produce a character
-            this.output += alphabet[bits >> 3];
-            skip += 5;
-        }
-
-        return 0;
-    };
-
-    // Flush any remaining bits left in the stream
-    this.finish = function(check) {
-        var output = this.output + (skip < 0 ? alphabet[bits >> 3] : '') + (check ? DOLLAR : '');
-        this.output = '';
-        return output;
-    };
-}
-
-/**
- * Process additional input
- *
- * input: string of bytes to convert
- * flush: boolean, should we flush any trailing bits left
- *        in the stream
- * returns: a string of characters representing 'input' in base32
- */
-
-Encoder.prototype.update = function(input, flush) {
-    for (var i = 0; i < input.length; ) {
-        i += this.readByte(input[i]);
-    }
-    // consume all output
-    var output = this.output;
-    this.output = '';
-    if (flush) {
-      output += this.finish();
-    }
-    return output;
-};
-
-// Functions analogously to Encoder
-
-function Decoder() {
-    var skip = 0; // how many bits we have from the previous character
-    var byte = 0; // current byte we're producing
-
-    this.output = '';
-
-    // Consume a character from the stream, store
-    // the output in this.output. As before, better
-    // to use update().
-    this.readChar = function(char) {
-        if (typeof char != 'string'){
-            if (typeof char == 'number') {
-                char = String.fromCharCode(char);
-            }
-        }
-        char = char.toLowerCase();
-        var val = lookup()[char];
-        if (typeof val == 'undefined') {
-            // character does not exist in our lookup table
-            return; // skip silently. An alternative would be:
-            // throw Error('Could not find character "' + char + '" in lookup table.')
-        }
-        val <<= 3; // move to the high bits
-        byte |= val >>> skip;
-        skip += 5;
-        if (skip >= 8) {
-            // we have enough to preduce output
-            this.output += String.fromCharCode(byte);
-            skip -= 8;
-            if (skip > 0) byte = (val << (5 - skip)) & 255;
-            else byte = 0;
-        }
-
-    };
-
-    this.finish = function(check) {
-        var output = this.output + (check ? DOLLAR : '');
-        this.output = '';
-        return output;
-    };
-}
-
-Decoder.prototype.update = function(input, flush) {
-    for (var i = 0; i < input.length; i++) {
-        this.readChar(input[i]);
-    }
-    var output = this.output;
-    this.output = '';
-    if (flush) {
-      output += this.finish();
-    }
-    return output;
-};
-
-/** Convenience functions
- *
- * These are the ones to use if you just have a string and
- * want to convert it without dealing with streams and whatnot.
- */
-
-// String of data goes in, Base32-encoded string comes out.
-function encode(input) {
-  var encoder = new Encoder();
-  var output = encoder.update(input, true);
-  return output;
-}
-
-// Base32-encoded string goes in, decoded data comes out.
-function decode(input) {
-    var decoder = new Decoder();
-    var output = decoder.update(input, true);
-    return output;
-}
-
-module.exports = {
-    Decoder: Decoder,
-    Encoder: Encoder,
-    encode: encode,
-    decode: decode
-};
-},{}],55:[function(require,module,exports){
-'use strict';
-
 var uniqueId = require('./unique_id')
     , config = require('../config')
     , prefix = config.componentPrefix;
@@ -7631,7 +7449,7 @@ function componentName() {
     return prefix + uniqueId();
 }
 
-},{"../config":43,"./unique_id":72}],56:[function(require,module,exports){
+},{"../config":43,"./unique_id":72}],55:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -7676,7 +7494,7 @@ function createComponentClass(config) {
     return ComponentClass;
 }
 
-},{"../components/c_registry":34,"milo-core":88}],57:[function(require,module,exports){
+},{"../components/c_registry":34,"milo-core":88}],56:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -7714,7 +7532,7 @@ function createFacetClass(config) {
     facetRegistry.add(FacetClass);
     return FacetClass;
 }
-},{"../components/c_facet":17,"../components/c_facets/cf_registry":32,"milo-core":88}],58:[function(require,module,exports){
+},{"../components/c_facet":17,"../components/c_facets/cf_registry":32,"milo-core":88}],57:[function(require,module,exports){
 'use strict';
 
 
@@ -7748,7 +7566,7 @@ module.exports = function deprecate(fn, message) {
     }
 };
 
-},{"../config":43,"milo-core":88}],59:[function(require,module,exports){
+},{"../config":43,"milo-core":88}],58:[function(require,module,exports){
 'use strict';
 
 
@@ -8467,7 +8285,7 @@ function addDebugPoint(x, y) {
     setTimeout(function() {document.body.appendChild(dbEl);}, 200);
 }
 
-},{"../config":43,"milo-core":88}],60:[function(require,module,exports){
+},{"../config":43,"milo-core":88}],59:[function(require,module,exports){
 'use strict';
 
 
@@ -8524,7 +8342,7 @@ function _removeListener(l) {
     l.target.removeEventListener(l.eventType, l.handler);
 }
 
-},{"milo-core":88}],61:[function(require,module,exports){
+},{"milo-core":88}],60:[function(require,module,exports){
 'use strict';
 
 
@@ -8573,15 +8391,131 @@ function isReady() {
     return readyState == 'loading' ? false : readyState;
 }
 
-},{"milo-core":88}],62:[function(require,module,exports){
+},{"milo-core":88}],61:[function(require,module,exports){
+'use strict';
+
+var lifetime = 5 * 60 * 1000
+    , gracePeriod = 5000
+    , referencePattern = /^milo-dnd:v1:(\d{13}):[0-9a-f]{32}:(component|scratch|meta)$/;
+
+module.exports = DragPayloadStore;
+
+/**
+ * Keeps large serialized drag payloads out of the browser's DataTransfer object.
+ * The source stores each payload in localStorage and puts only the returned
+ * reference in DataTransfer. A drop target sharing that storage can read the
+ * original string synchronously, even in another same-origin frame or tab.
+ *
+ * Each drag has a random ID and an expiry time. Each payload has its own slot
+ * within that drag. The versioned reference doubles as the storage key, so
+ * readers need neither the source's store instance nor a separate lookup table.
+ *
+ * @constructor
+ * @param {Window} [win=window] Window providing storage, randomness and timers.
+ */
+function DragPayloadStore(win) {
+    win = win || window;
+
+    /**
+     * Starts one drag operation and removes expired entries left by closed windows.
+     * Reuse the returned writer for every payload in this drag. Call finish() on
+     * drop or cancellation. References expire after five minutes even if the
+     * source window closes before cleanup runs.
+     *
+     * @returns {{put: Function, finish: Function}} Writer for this drag only.
+     * @throws {Error} If storage access or random ID generation fails.
+     */
+    this.begin = function () {
+        var storage = win.localStorage;
+        var expires = win.Date.now() + lifetime;
+        var id = win.crypto.randomUUID().replace(/-/g, '');
+        var prefix = 'milo-dnd:v1:' + expires + ':' + id + ':';
+        var keys = [];
+        var finished = false;
+
+        // A closed source window may never have run its cleanup timer.
+        for (var i = storage.length - 1; i >= 0; i--) {
+            var key = storage.key(i);
+            var match = referencePattern.exec(key);
+            if (match && Number(match[1]) <= win.Date.now()) storage.removeItem(key);
+        }
+
+        var timer = win.setTimeout(cleanup, lifetime);
+        return { put: put, finish: finish };
+
+        /**
+         * Stores a serialized payload. Writing the same slot again replaces its
+         * value without changing the reference. If storage fails, cancel the drag
+         * rather than falling back to putting the large value in DataTransfer.
+         *
+         * @param {string} slot One of 'component', 'scratch' or 'meta'.
+         * @param {string} value Already serialized payload, stored unchanged.
+         * @returns {string} Reference to put in DataTransfer instead of the value.
+         * @throws {TypeError} If the slot is invalid or the value is not a string.
+         * @throws {Error} If the drag has ended, expired or the storage write fails.
+         */
+        function put(slot, value) {
+            var reference = prefix + slot;
+            if (finished || win.Date.now() >= expires) throw new Error('Drag has ended');
+            if (!referencePattern.test(reference) || typeof value != 'string')
+                throw new TypeError('Invalid drag payload');
+            storage.setItem(reference, value);
+            if (keys.indexOf(reference) < 0) keys.push(reference);
+            return reference;
+        }
+
+        /**
+         * Ends writes immediately and schedules removal of this drag's payloads.
+         * Readers have up to five seconds to finish, without extending the original
+         * expiry. Safe to call more than once, including after cancellation.
+         *
+         * @returns {void}
+         */
+        function finish() {
+            if (finished) return;
+            finished = true;
+            win.clearTimeout(timer);
+            win.setTimeout(cleanup, Math.min(gracePeriod, Math.max(0, expires - win.Date.now())));
+        }
+
+        function cleanup() {
+            finished = true;
+            try {
+                keys.forEach(function (key) { storage.removeItem(key); });
+            } catch (err) {
+                // Storage access was revoked. The next drag will sweep expired keys.
+            }
+        }
+    };
+
+    /**
+     * Resolves a reference without consuming the payload, so multiple drop
+     * handlers can read it. The expected slot must match the one used by put().
+     *
+     * @param {string} reference Reference obtained from DataTransfer.
+    * @param {string} slot Expected slot: 'component', 'scratch' or 'meta'.
+     * @returns {string|null} Original string (including an empty string), or null
+     *   for an invalid, mismatched, expired, missing or inaccessible reference.
+     */
+    this.read = function (reference, slot) {
+        var match = typeof reference == 'string' && referencePattern.exec(reference);
+        if (!match || match[2] !== slot || Number(match[1]) <= win.Date.now()) return null;
+        try {
+            return win.localStorage.getItem(reference);
+        } catch (err) {
+            return null;
+        }
+    };
+}
+},{}],62:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
+    , DragPayloadStore = require('./drag_payload_store')
     , Messenger = miloCore.Messenger
     , dragDropConfig = require('../config').dragDrop
-    , componentMetaRegex = dragDropConfig.dataTypes.componentMetaRegex
-    , _ = miloCore.proto
-    , base32 = require('./base32');
+    , metaPrefix = dragDropConfig.dataTypes.componentMetaPrefix
+    , _ = miloCore.proto;
 
 
 module.exports = DragDrop;
@@ -8622,6 +8556,7 @@ _.extendProto(DragDrop, {
     setComponentState: DragDrop$setComponentState,
     getComponentMeta: DragDrop$getComponentMeta,
     setComponentMeta: DragDrop$setComponentMeta,
+    setComponentMetaFields: DragDrop$setComponentMetaFields,
     getAllowedEffects: DragDrop$getAllowedEffects,
     setAllowedEffects: DragDrop$setAllowedEffects,
     getDropEffect: DragDrop$getDropEffect,
@@ -8629,6 +8564,8 @@ _.extendProto(DragDrop, {
     isEffectAllowed: DragDrop$isEffectAllowed,
     getData: DragDrop$getData,
     setData: DragDrop$setData,
+    hasMissingPayload: DragDrop$hasMissingPayload,
+    finishPayload: DragDrop$finishPayload,
     clearData: DragDrop$clearData
 });
 
@@ -8669,7 +8606,7 @@ function DragDrop$isComponent() {
 
 function DragDrop$getComponentState() {
     var dataType = DragDrop.componentDataType()
-        , stateStr = this.dataTransfer.getData(dataType)
+        , stateStr = this.getData(dataType)
         , state = _.jsonParse(stateStr);
 
     return state;
@@ -8683,30 +8620,29 @@ function DragDrop$setComponentState(component, stateStr){
     }
     var dataType = DragDrop.componentDataType();
 
-    stateStr && this.dataTransfer.setData(dataType, stateStr);
+    stateStr && this.setData(dataType, stateStr);
     return stateStr;
 }
 
 
 function DragDrop$setComponentMeta(component, params, data) {
-    var meta = _componentMeta(component);
-
-    var paramsStr = JSON.stringify(params || {});
-    var dataType = dragDropConfig.dataTypes.componentMetaTemplate
-                    .replace('%class', _encode(meta.compClass || ''))
-                    .replace('%name', _encode(meta.compName || ''))
-                    .replace('%params', _encode(paramsStr || ''));
-
-    if (data && typeof data == 'object') data = JSON.stringify(data);
-
-    this.dataTransfer.setData(dataType, data || '');
-
-    return dataType;
+    return this.setComponentMetaFields(_componentMeta(component), params, data);
 }
 
 
-function _encode(str) {
-    return base32.encode(str).toLowerCase();
+/** Write metadata for a component or a non-Milo source with explicit class/name fields. */
+function DragDrop$setComponentMetaFields(meta, params, data) {
+    if (data && typeof data == 'object') data = JSON.stringify(data);
+    // Native hover exposes only types, so include the lowercase reference there.
+    var ref = storePayload(this, 'meta', JSON.stringify({
+        compClass: meta.compClass || '',
+        compName: meta.compName || '',
+        params: params || {},
+        data: String(data || '')
+    }));
+    if (!ref) return;
+    this.dataTransfer.setData(metaPrefix + ref, ref);
+    return metaPrefix + ref;
 }
 
 
@@ -8720,23 +8656,31 @@ function _componentMeta(component) {
 }
 
 
+function isMetaType(type) {
+    return typeof type == 'string' && type.indexOf(metaPrefix) === 0;
+}
+
+
+function readMetaRecord(type) {
+    var record = _.jsonParse(new DragPayloadStore().read(type.slice(metaPrefix.length), 'meta'));
+    if (!record || typeof record.data != 'string' || record.params == null) return null;
+    return record;
+}
+
+
 function DragDrop$getComponentMeta() {
-    var match;
-    var metaDataType = _.find(this.types, function (dType) {
-        match = dType.match(componentMetaRegex);
-        return !!match;
-    });
+    var metaDataType = _.find(this.types, isMetaType);
     if (!metaDataType) return;
 
-    for (var i=1; i<4; i++)
-        match[i] = base32.decode(match[i]);
-
+    var record = readMetaRecord(metaDataType);
+    if (!record) return null;
+    var data = this.dataTransfer.getData(metaDataType) ? record.data : '';
     return {
-        compClass: match[1],
-        compName: match[2],
-        params: JSON.parse(match[3]),
+        compClass: record.compClass,
+        compName: record.compName,
+        params: record.params,
         metaDataType: metaDataType,
-        metaData: _.jsonParse(this.dataTransfer.getData(metaDataType)) || this.dataTransfer.getData(metaDataType)
+        metaData: _.jsonParse(data) || data
     };
 }
 
@@ -8789,13 +8733,64 @@ function DragDrop$isEffectAllowed(effect) {
 }
 
 
+function payloadSlot(dataType) {
+    if (dataType === DragDrop.componentDataType()) return 'component';
+    if (dataType === 'x-application/content-creator/scratch-item') return 'scratch';
+}
+
+
+// External types and inline component JSON pass through unchanged.
 function DragDrop$getData(dataType) {
-    return this.dataTransfer.getData(dataType);
+    var value = this.dataTransfer.getData(dataType);
+    if (value && isMetaType(dataType)) {
+        var record = readMetaRecord(dataType);
+        return record && record.data;
+    }
+    var slot = payloadSlot(dataType);
+    if (!slot || typeof value != 'string' || value.indexOf('milo-dnd:v1:') !== 0) return value;
+    return new DragPayloadStore().read(value, slot);
+}
+
+
+function storePayload(drag, slot, value) {
+    if (drag.payloadFailed) return;
+    try {
+        if (!drag._payload) {
+            drag._payload = new DragPayloadStore().begin();
+            // Standalone dragstart handlers do not use the Drag facet service.
+            if (drag.event.target && drag.event.target.addEventListener)
+                drag.event.target.addEventListener('dragend', drag._payload.finish, { once: true });
+        }
+        return drag._payload.put(slot, String(value));
+    } catch (err) {
+        drag.payloadFailed = true;
+        drag.finishPayload();
+        if (drag.event.preventDefault) drag.event.preventDefault();
+        miloCore.util.logger.warn('Drag cancelled: could not store drag payload', err);
+    }
 }
 
 
 function DragDrop$setData(dataType, dataStr) {
-    this.dataTransfer.setData(dataType, dataStr);
+    var slot = payloadSlot(dataType);
+    if (slot && dataStr) dataStr = storePayload(this, slot, dataStr);
+    if (!this.payloadFailed) this.dataTransfer.setData(dataType, dataStr);
+}
+
+
+// Only check at drop: native dragover events expose types but not values.
+function DragDrop$hasMissingPayload() {
+    var types = this.types || [];
+    for (var i = 0; i < types.length; i++) {
+        if (isMetaType(types[i]) && !readMetaRecord(types[i])) return true;
+        if (payloadSlot(types[i]) && this.getData(types[i]) === null) return true;
+    }
+    return false;
+}
+
+
+function DragDrop$finishPayload() {
+    if (this._payload) this._payload.finish();
 }
 
 
@@ -8843,6 +8838,7 @@ function onDragDropStarted(msg, data) {
 
 
 function onDragDropCompleted(msg, data) {
+    if (_currentDragDrop) _currentDragDrop.finishPayload();
     _currentDragFacet && _currentDragFacet.postMessageSync('dragdropcompleted', data);
     _currentDragDrop = undefined;
     _currentDragFacet = undefined;
@@ -8869,7 +8865,7 @@ function DragDrop_destroy() {
     dragDropService.offAll();
 }
 
-},{"../config":43,"./base32":54,"milo-core":88}],63:[function(require,module,exports){
+},{"../config":43,"./drag_payload_store":61,"milo-core":88}],63:[function(require,module,exports){
 // <a name="utils-error"></a>
 // milo.utils.error
 // -----------
@@ -9116,7 +9112,7 @@ function _createNodesAndPathsFunc(func) {
 
 
 
-},{"../attributes/a_bind":4,"../binder":9,"../components/c_class":16,"./dom":59,"milo-core":88}],65:[function(require,module,exports){
+},{"../attributes/a_bind":4,"../binder":9,"../components/c_class":16,"./dom":58,"milo-core":88}],65:[function(require,module,exports){
 'use strict';
 
 var miloCore = require('milo-core')
@@ -9156,7 +9152,7 @@ function util_destroy() {
     util.dragDrop.destroy();
 }
 
-},{"./component_name":55,"./deprecate":58,"./dom":59,"./dom_listeners":60,"./domready":61,"./dragdrop":62,"./error":63,"./fragment":64,"./json_parse":66,"./request":67,"./selection":68,"./storage":69,"./unique_id":72,"./websocket":73,"milo-core":88,"querystringparser":104}],66:[function(require,module,exports){
+},{"./component_name":54,"./deprecate":57,"./dom":58,"./dom_listeners":59,"./domready":60,"./dragdrop":62,"./error":63,"./fragment":64,"./json_parse":66,"./request":67,"./selection":68,"./storage":69,"./unique_id":72,"./websocket":73,"milo-core":88,"querystringparser":104}],66:[function(require,module,exports){
 'use strict';
 
 
@@ -10008,7 +10004,7 @@ function TextSelection$$getDirection(){
 }
 
 
-},{"../../components/c_class":16,"../dom":59,"milo-core":88}],69:[function(require,module,exports){
+},{"../../components/c_class":16,"../dom":58,"milo-core":88}],69:[function(require,module,exports){
 'use strict';
 
 
@@ -12541,7 +12537,7 @@ module.exports={
     "url": "https://github.com/milojs/milo/issues"
   },
   "dependencies": {
-    "milo-core": "^1.1.1",
+    "milo-core": "git+ssh://git@github.com:milojs/milo-core.git",
     "querystringparser": "^0.1.1"
   },
   "devDependencies": {
@@ -15999,8 +15995,8 @@ var pathUtils = require('../path_utils')
  * Templates to synthesize model getters and setters
  */
 var templates = {
-    get: Buffer("J3VzZSBzdHJpY3QnOwovKiBPbmx5IHVzZSB0aGlzIHN0eWxlIG9mIGNvbW1lbnRzLCBub3QgIi8vIiAqLwoKcmV0dXJuIGZ1bmN0aW9uIGdldCgpIHsKICAgIHZhciBtID0ge3sjIGRlZi5tb2RlbEFjY2Vzc1ByZWZpeCB9fTsKICAgIHJldHVybiBtIHt7fiBpdC5wYXJzZWRQYXRoIDpwYXRoTm9kZSB9fQogICAgICAgIHt7PyBwYXRoTm9kZS5pbnRlcnBvbGF0ZX19CiAgICAgICAgICAgICYmIChtID0gbVt0aGlzLl9hcmdzWyB7ez0gcGF0aE5vZGUuaW50ZXJwb2xhdGUgfX0gXV0pCiAgICAgICAge3s/P319CiAgICAgICAgICAgICYmIChtID0gbXt7PSBwYXRoTm9kZS5wcm9wZXJ0eSB9fSkKICAgICAgICB7ez99fSB7e359fTsKfTsK","base64"),
-    set: Buffer("J3VzZSBzdHJpY3QnOwovKiBPbmx5IHVzZSB0aGlzIHN0eWxlIG9mIGNvbW1lbnRzLCBub3QgIi8vIiAqLwoKe3sjIGRlZi5pbmNsdWRlX2RlZmluZXMgfX0Ke3sjIGRlZi5pbmNsdWRlX2NyZWF0ZV90cmVlIH19CgoKLyoqCiAqIFRlbXBsYXRlIHRoYXQgc3ludGhlc2l6ZXMgc2V0dGVyIGZvciBNb2RlbCBhbmQgZm9yIE1vZGVsUGF0aAogKi8KcmV0dXJuIGZ1bmN0aW9uIHNldCh2YWx1ZSkgewogICAge3sjIGRlZi5pbml0VmFyczonc2V0JyB9fQoKICAgIHt7IyBkZWYuY3JlYXRlVHJlZTonc2V0JyB9fQoKICAgIHt7CiAgICAgICAgY3Vyck5vZGUgPSBuZXh0Tm9kZTsKICAgICAgICBjdXJyUHJvcCA9IGN1cnJOb2RlICYmIGN1cnJOb2RlLnByb3BlcnR5OwogICAgfX0KCiAgICB7eyAvKiBhc3NpZ24gdmFsdWUgdG8gdGhlIGxhc3QgcHJvcGVydHkgKi8gfX0KICAgIHt7PyBjdXJyUHJvcCB9fQogICAgICAgIHdhc0RlZiA9IHt7IyBkZWYud2FzRGVmaW5lZH19OwogICAgICAgIHt7IyBkZWYuY2hhbmdlQWNjZXNzUGF0aCB9fQoKICAgICAgICB2YXIgb2xkID0gbXt7IyBkZWYuY3VyclByb3AgfX07CgogICAgICAgIHt7IC8qIGNsb25lIHZhbHVlIHRvIHByZXZlbnQgc2FtZSByZWZlcmVuY2UgaW4gbGlua2VkIG1vZGVscyAqLyB9fQogICAgICAgIG17eyMgZGVmLmN1cnJQcm9wIH19ID0gY2xvbmVUcmVlKHZhbHVlKTsKICAgIHt7P319CgogICAge3sgLyogYWRkIG1lc3NhZ2UgcmVsYXRlZCB0byB0aGUgbGFzdCBwcm9wZXJ0eSBjaGFuZ2UgKi8gfX0KICAgIGlmICh0aGlzLl9vcHRpb25zLnJlYWN0aXZlICE9PSBmYWxzZSkgewogICAgICAgIGlmICghIHdhc0RlZikKICAgICAgICAgICAge3sjIGRlZi5hZGRNc2cgfX0gYWNjZXNzUGF0aCwgdHlwZTogJ2FkZGVkJywKICAgICAgICAgICAgICAgIG5ld1ZhbHVlOiB2YWx1ZSB9KTsKICAgICAgICBlbHNlIGlmIChvbGQgIT0gdmFsdWUpCiAgICAgICAgICAgIHt7IyBkZWYuYWRkTXNnIH19IGFjY2Vzc1BhdGgsIHR5cGU6ICdjaGFuZ2VkJywKICAgICAgICAgICAgICAgIG9sZFZhbHVlOiBvbGQsIG5ld1ZhbHVlOiB2YWx1ZSB9KTsKCiAgICAgICAge3sgLyogYWRkIG1lc3NhZ2UgcmVsYXRlZCB0byBjaGFuZ2VzIGluIChzdWIpcHJvcGVydGllcyBpbnNpZGUgcmVtb3ZlZCBhbmQgYXNzaWduZWQgdmFsdWUgKi8gfX0KICAgICAgICBpZiAoISB3YXNEZWYgfHwgb2xkICE9IHZhbHVlKQogICAgICAgICAgICBhZGRUcmVlQ2hhbmdlc01lc3NhZ2VzKG1lc3NhZ2VzLCBtZXNzYWdlc0hhc2gsCiAgICAgICAgICAgICAgICBhY2Nlc3NQYXRoLCBvbGQsIHZhbHVlKTsgLyogZGVmaW5lZCBpbiB0aGUgZnVuY3Rpb24gdGhhdCBzeW50aGVzaXplcyBNb2RlbFBhdGggc2V0dGVyICovCgogICAgICAgIHt7IC8qIHBvc3QgYWxsIHN0b3JlZCBtZXNzYWdlcyAqLyB9fQogICAgICAgIHt7IyBkZWYucG9zdE1lc3NhZ2VzIH19CiAgICB9Cn07Cg==","base64"),
+    get: Buffer("J3VzZSBzdHJpY3QnOwovKiBPbmx5IHVzZSB0aGlzIHN0eWxlIG9mIGNvbW1lbnRzLCBub3QgIi8vIiAqLwoKcmV0dXJuIGZ1bmN0aW9uIGdldChvcHRpb25zKSB7CiAgICB2YXIgbSA9IHt7IyBkZWYubW9kZWxBY2Nlc3NQcmVmaXggfX07CiAgICB2YXIgcmV0ID0gIG0ge3t+IGl0LnBhcnNlZFBhdGggOnBhdGhOb2RlIH19CiAgICAgICAge3s/IHBhdGhOb2RlLmludGVycG9sYXRlfX0KICAgICAgICAgICAgJiYgKG0gPSBtW3RoaXMuX2FyZ3NbIHt7PSBwYXRoTm9kZS5pbnRlcnBvbGF0ZSB9fSBdXSkKICAgICAgICB7ez8/fX0KICAgICAgICAgICAgJiYgKG0gPSBte3s9IHBhdGhOb2RlLnByb3BlcnR5IH19KQogICAgICAgIHt7P319IHt7fn19OwoKICAgIGlmIChvcHRpb25zICYmIG9wdGlvbnMuZGVzdHJveUFmdGVyVXNlKSB7CiAgICAgICAgdGhpcy5kZXN0cm95KCk7CiAgICB9CgogICAgcmV0dXJuIHJldDsKfTsK","base64"),
+    set: Buffer("J3VzZSBzdHJpY3QnOwovKiBPbmx5IHVzZSB0aGlzIHN0eWxlIG9mIGNvbW1lbnRzLCBub3QgIi8vIiAqLwoKe3sjIGRlZi5pbmNsdWRlX2RlZmluZXMgfX0Ke3sjIGRlZi5pbmNsdWRlX2NyZWF0ZV90cmVlIH19CgoKLyoqCiAqIFRlbXBsYXRlIHRoYXQgc3ludGhlc2l6ZXMgc2V0dGVyIGZvciBNb2RlbCBhbmQgZm9yIE1vZGVsUGF0aAogKi8KcmV0dXJuIGZ1bmN0aW9uIHNldCh2YWx1ZSwgb3B0aW9ucykgewogICAge3sjIGRlZi5pbml0VmFyczonc2V0JyB9fQoKICAgIHt7IyBkZWYuY3JlYXRlVHJlZTonc2V0JyB9fQoKICAgIHt7CiAgICAgICAgY3Vyck5vZGUgPSBuZXh0Tm9kZTsKICAgICAgICBjdXJyUHJvcCA9IGN1cnJOb2RlICYmIGN1cnJOb2RlLnByb3BlcnR5OwogICAgfX0KCiAgICB7eyAvKiBhc3NpZ24gdmFsdWUgdG8gdGhlIGxhc3QgcHJvcGVydHkgKi8gfX0KICAgIHt7PyBjdXJyUHJvcCB9fQogICAgICAgIHdhc0RlZiA9IHt7IyBkZWYud2FzRGVmaW5lZH19OwogICAgICAgIHt7IyBkZWYuY2hhbmdlQWNjZXNzUGF0aCB9fQoKICAgICAgICB2YXIgb2xkID0gbXt7IyBkZWYuY3VyclByb3AgfX07CgogICAgICAgIHt7IC8qIGNsb25lIHZhbHVlIHRvIHByZXZlbnQgc2FtZSByZWZlcmVuY2UgaW4gbGlua2VkIG1vZGVscyAqLyB9fQogICAgICAgIG17eyMgZGVmLmN1cnJQcm9wIH19ID0gY2xvbmVUcmVlKHZhbHVlKTsKICAgIHt7P319CgogICAge3sgLyogYWRkIG1lc3NhZ2UgcmVsYXRlZCB0byB0aGUgbGFzdCBwcm9wZXJ0eSBjaGFuZ2UgKi8gfX0KICAgIGlmICh0aGlzLl9vcHRpb25zLnJlYWN0aXZlICE9PSBmYWxzZSkgewogICAgICAgIGlmICghIHdhc0RlZikKICAgICAgICAgICAge3sjIGRlZi5hZGRNc2cgfX0gYWNjZXNzUGF0aCwgdHlwZTogJ2FkZGVkJywKICAgICAgICAgICAgICAgIG5ld1ZhbHVlOiB2YWx1ZSB9KTsKICAgICAgICBlbHNlIGlmIChvbGQgIT0gdmFsdWUpCiAgICAgICAgICAgIHt7IyBkZWYuYWRkTXNnIH19IGFjY2Vzc1BhdGgsIHR5cGU6ICdjaGFuZ2VkJywKICAgICAgICAgICAgICAgIG9sZFZhbHVlOiBvbGQsIG5ld1ZhbHVlOiB2YWx1ZSB9KTsKCiAgICAgICAge3sgLyogYWRkIG1lc3NhZ2UgcmVsYXRlZCB0byBjaGFuZ2VzIGluIChzdWIpcHJvcGVydGllcyBpbnNpZGUgcmVtb3ZlZCBhbmQgYXNzaWduZWQgdmFsdWUgKi8gfX0KICAgICAgICBpZiAoISB3YXNEZWYgfHwgb2xkICE9IHZhbHVlKQogICAgICAgICAgICBhZGRUcmVlQ2hhbmdlc01lc3NhZ2VzKG1lc3NhZ2VzLCBtZXNzYWdlc0hhc2gsCiAgICAgICAgICAgICAgICBhY2Nlc3NQYXRoLCBvbGQsIHZhbHVlKTsgLyogZGVmaW5lZCBpbiB0aGUgZnVuY3Rpb24gdGhhdCBzeW50aGVzaXplcyBNb2RlbFBhdGggc2V0dGVyICovCgogICAgICAgIHt7IC8qIHBvc3QgYWxsIHN0b3JlZCBtZXNzYWdlcyAqLyB9fQogICAgICAgIHt7IyBkZWYucG9zdE1lc3NhZ2VzIH19CiAgICB9CgogICAgaWYgKG9wdGlvbnMgJiYgb3B0aW9ucy5kZXN0cm95QWZ0ZXJVc2UpIHsKICAgICAgICB0aGlzLmRlc3Ryb3koKTsKICAgIH0KfTsK","base64"),
     del: Buffer("J3VzZSBzdHJpY3QnOwovKiBPbmx5IHVzZSB0aGlzIHN0eWxlIG9mIGNvbW1lbnRzLCBub3QgIi8vIiAqLwoKe3sjIGRlZi5pbmNsdWRlX2RlZmluZXMgfX0Ke3sjIGRlZi5pbmNsdWRlX3RyYXZlcnNlX3RyZWUgfX0KCnJldHVybiBmdW5jdGlvbiBkZWwoKSB7CiAgICB7eyMgZGVmLmluaXRWYXJzOidkZWwnIH19CgogICAge3s/IGl0LnBhcnNlZFBhdGgubGVuZ3RoIH19CiAgICAgICAge3sjIGRlZi50cmF2ZXJzZVRyZWUgfX0KCiAgICAgICAge3sKICAgICAgICAgICAgdmFyIGN1cnJOb2RlID0gaXQucGFyc2VkUGF0aFtjb3VudF07CiAgICAgICAgICAgIHZhciBjdXJyUHJvcCA9IGN1cnJOb2RlLnByb3BlcnR5OyAgICAgICAKICAgICAgICB9fQoKICAgICAgICBpZiAoISB0cmVlRG9lc05vdEV4aXN0ICYmIG0gJiYgbS5oYXNPd25Qcm9wZXJ0eSAmJiB7eyMgZGVmLndhc0RlZmluZWR9fSkgewogICAgICAgICAgICB2YXIgb2xkID0gbXt7IyBkZWYuY3VyclByb3AgfX07CiAgICAgICAgICAgIGRlbGV0ZSBte3sjIGRlZi5jdXJyUHJvcCB9fTsKICAgICAgICAgICAge3sjIGRlZi5jaGFuZ2VBY2Nlc3NQYXRoIH19CiAgICAgICAgICAgIHZhciBkaWREZWxldGUgPSB0cnVlOwogICAgICAgIH0KICAgIHt7Pz99fQogICAgICAgIGlmICh0eXBlb2YgbSAhPSAndW5kZWZpbmVkJykgewogICAgICAgICAgICB2YXIgb2xkID0gbTsKICAgICAgICAgICAge3sjIGRlZi5tb2RlbEFjY2Vzc1ByZWZpeCB9fSA9IHVuZGVmaW5lZDsKICAgICAgICAgICAgdmFyIGRpZERlbGV0ZSA9IHRydWU7CiAgICAgICAgfQogICAge3s/fX0KCiAgICBpZiAoZGlkRGVsZXRlICYmIHRoaXMuX29wdGlvbnMucmVhY3RpdmUgIT09IGZhbHNlKSB7CiAgICAgICAge3sjIGRlZi5hZGRNc2cgfX0gYWNjZXNzUGF0aCwgdHlwZTogJ2RlbGV0ZWQnLCBvbGRWYWx1ZTogb2xkIH0pOwoKICAgICAgICBhZGRUcmVlQ2hhbmdlc01lc3NhZ2VzKG1lc3NhZ2VzLCBtZXNzYWdlc0hhc2gsCiAgICAgICAgICAgIGFjY2Vzc1BhdGgsIG9sZCwgdW5kZWZpbmVkKTsgLyogZGVmaW5lZCBpbiB0aGUgZnVuY3Rpb24gdGhhdCBzeW50aGVzaXplcyBNb2RlbFBhdGggc2V0dGVyICovCgogICAgICAgIHt7IC8qIHBvc3QgYWxsIHN0b3JlZCBtZXNzYWdlcyAqLyB9fQogICAgICAgIHt7IyBkZWYucG9zdE1lc3NhZ2VzIH19CiAgICB9Cn07Cg==","base64"),
     splice: Buffer("J3VzZSBzdHJpY3QnOwovKiBPbmx5IHVzZSB0aGlzIHN0eWxlIG9mIGNvbW1lbnRzLCBub3QgIi8vIiAqLwoKe3sjIGRlZi5pbmNsdWRlX2RlZmluZXMgfX0Ke3sjIGRlZi5pbmNsdWRlX2NyZWF0ZV90cmVlIH19Cnt7IyBkZWYuaW5jbHVkZV90cmF2ZXJzZV90cmVlIH19CgpyZXR1cm4gZnVuY3Rpb24gc3BsaWNlKHNwbGljZUluZGV4LCBzcGxpY2VIb3dNYW55KSB7IC8qICwuLi4gLSBleHRyYSBhcmd1bWVudHMgdG8gc3BsaWNlIGludG8gYXJyYXkgKi8KICAgIHt7IyBkZWYuaW5pdFZhcnM6J3NwbGljZScgfX0KCiAgICB2YXIgYXJnc0xlbiA9IGFyZ3VtZW50cy5sZW5ndGg7CiAgICB2YXIgYWRkSXRlbXMgPSBhcmdzTGVuID4gMjsKCiAgICBpZiAoYWRkSXRlbXMpIHsKICAgICAgICB7eyAvKiBvbmx5IGNyZWF0ZSBtb2RlbCB0cmVlIGlmIGl0ZW1zIGFyZSBpbnNlcnRlZCBpbiBhcnJheSAqLyB9fQoKICAgICAgICB7eyAvKiBpZiBtb2RlbCBpcyB1bmRlZmluZWQgaXQgd2lsbCBiZSBzZXQgdG8gYW4gZW1wdHkgYXJyYXkgKi8gfX0gIAogICAgICAgIHZhciB2YWx1ZSA9IFtdOwogICAgICAgIHt7IyBkZWYuY3JlYXRlVHJlZTonc3BsaWNlJyB9fQoKICAgICAgICB7ez8gbmV4dE5vZGUgfX0KICAgICAgICAgICAge3sKICAgICAgICAgICAgICAgIHZhciBjdXJyTm9kZSA9IG5leHROb2RlOwogICAgICAgICAgICAgICAgdmFyIGN1cnJQcm9wID0gY3Vyck5vZGUucHJvcGVydHk7CiAgICAgICAgICAgICAgICB2YXIgZW1wdHlQcm9wID0gJ1tdJzsKICAgICAgICAgICAgfX0KCiAgICAgICAgICAgIHt7IyBkZWYuY3JlYXRlVHJlZVN0ZXAgfX0KICAgICAgICB7ez99fQoKICAgIH0gZWxzZSBpZiAoc3BsaWNlSG93TWFueSA+IDApIHsKICAgICAgICB7eyAvKiBpZiBpdGVtcyBhcmUgbm90IGluc2VydGVkLCBvbmx5IHRyYXZlcnNlIG1vZGVsIHRyZWUgaWYgaXRlbXMgYXJlIGRlbGV0ZWQgZnJvbSBhcnJheSAqLyB9fQogICAgICAgIHt7PyBpdC5wYXJzZWRQYXRoLmxlbmd0aCB9fQogICAgICAgICAgICB7eyMgZGVmLnRyYXZlcnNlVHJlZSB9fQoKICAgICAgICAgICAge3sKICAgICAgICAgICAgICAgIHZhciBjdXJyTm9kZSA9IGl0LnBhcnNlZFBhdGhbY291bnRdOwogICAgICAgICAgICAgICAgdmFyIGN1cnJQcm9wID0gY3Vyck5vZGUucHJvcGVydHk7ICAgICAgIAogICAgICAgICAgICB9fQoKICAgICAgICAgICAge3sgLyogZXh0cmEgYnJhY2UgY2xvc2VzICdlbHNlJyBpbiBkZWYudHJhdmVyc2VUcmVlU3RlcCAqLyB9fQogICAgICAgICAgICB7eyMgZGVmLnRyYXZlcnNlVHJlZVN0ZXAgfX0gfQogICAgICAgIHt7P319CiAgICB9CgogICAge3sgLyogc3BsaWNlIGl0ZW1zICovIH19CiAgICBpZiAoYWRkSXRlbXMgfHwgKCEgdHJlZURvZXNOb3RFeGlzdCAmJiBtCiAgICAgICAgICAgICYmIG0ubGVuZ3RoID4gc3BsaWNlSW5kZXggKSApIHsKICAgICAgICB2YXIgb2xkTGVuZ3RoID0gbS5sZW5ndGggPSBtLmxlbmd0aCB8fCAwOwoKICAgICAgICBhcmd1bWVudHNbMF0gPSBzcGxpY2VJbmRleCA9IG5vcm1hbGl6ZVNwbGljZUluZGV4KHNwbGljZUluZGV4LCBtLmxlbmd0aCk7CgogICAgICAgIHt7IC8qIGNsb25lIGFkZGVkIGFyZ3VtZW50cyB0byBwcmV2ZW50IHNhbWUgcmVmZXJlbmNlcyBpbiBsaW5rZWQgbW9kZWxzICovIH19CiAgICAgICAgaWYgKGFkZEl0ZW1zKQogICAgICAgICAgICBmb3IgKHZhciBpID0gMjsgaSA8IGFyZ3NMZW47IGkrKykKICAgICAgICAgICAgICAgIGFyZ3VtZW50c1tpXSA9IGNsb25lVHJlZShhcmd1bWVudHNbaV0pOwoKICAgICAgICB7eyAvKiBhY3R1YWwgc3BsaWNlIGNhbGwgKi8gfX0KICAgICAgICB2YXIgcmVtb3ZlZCA9IEFycmF5LnByb3RvdHlwZS5zcGxpY2UuYXBwbHkobSwgYXJndW1lbnRzKTsKCiAgICAgICAgaWYgKHRoaXMuX29wdGlvbnMucmVhY3RpdmUgIT09IGZhbHNlKSB7CiAgICAgICAgICAgIHt7IyBkZWYuYWRkTXNnIH19IGFjY2Vzc1BhdGgsIHR5cGU6ICdzcGxpY2UnLAogICAgICAgICAgICAgICAgICAgIGluZGV4OiBzcGxpY2VJbmRleCwgcmVtb3ZlZDogcmVtb3ZlZCwgYWRkZWRDb3VudDogYWRkSXRlbXMgPyBhcmdzTGVuIC0gMiA6IDAsCiAgICAgICAgICAgICAgICAgICAgbmV3VmFsdWU6IG0gfSk7CgogICAgICAgICAgICBpZiAocmVtb3ZlZCAmJiByZW1vdmVkLmxlbmd0aCkKICAgICAgICAgICAgICAgIHJlbW92ZWQuZm9yRWFjaChmdW5jdGlvbihpdGVtLCBpbmRleCkgewogICAgICAgICAgICAgICAgICAgIHZhciBpdGVtUGF0aCA9IGFjY2Vzc1BhdGggKyAnWycgKyAoc3BsaWNlSW5kZXggKyBpbmRleCkgKyAnXSc7CiAgICAgICAgICAgICAgICAgICAge3sjIGRlZi5hZGRNc2cgfX0gaXRlbVBhdGgsIHR5cGU6ICdyZW1vdmVkJywgb2xkVmFsdWU6IGl0ZW0gfSk7CgogICAgICAgICAgICAgICAgICAgIGlmICh2YWx1ZUlzVHJlZShpdGVtKSkKICAgICAgICAgICAgICAgICAgICAgICAgYWRkTWVzc2FnZXMobWVzc2FnZXMsIG1lc3NhZ2VzSGFzaCwgaXRlbVBhdGgsIGl0ZW0sICdyZW1vdmVkJywgJ29sZFZhbHVlJyk7CiAgICAgICAgICAgICAgICB9KTsKCiAgICAgICAgICAgIGlmIChhZGRJdGVtcykKICAgICAgICAgICAgICAgIGZvciAodmFyIGkgPSAyOyBpIDwgYXJnc0xlbjsgaSsrKSB7CiAgICAgICAgICAgICAgICAgICAgdmFyIGl0ZW0gPSBhcmd1bWVudHNbaV07CiAgICAgICAgICAgICAgICAgICAgdmFyIGl0ZW1QYXRoID0gYWNjZXNzUGF0aCArICdbJyArIChzcGxpY2VJbmRleCArIGkgLSAyKSArICddJzsKICAgICAgICAgICAgICAgICAgICB7eyMgZGVmLmFkZE1zZyB9fSBpdGVtUGF0aCwgdHlwZTogJ2FkZGVkJywgbmV3VmFsdWU6IGl0ZW0gfSk7CgogICAgICAgICAgICAgICAgICAgIGlmICh2YWx1ZUlzVHJlZShpdGVtKSkKICAgICAgICAgICAgICAgICAgICAgICAgYWRkTWVzc2FnZXMobWVzc2FnZXMsIG1lc3NhZ2VzSGFzaCwgaXRlbVBhdGgsIGl0ZW0sICdhZGRlZCcsICduZXdWYWx1ZScpOwogICAgICAgICAgICAgICAgfQoKICAgICAgICAgICAge3sgLyogcG9zdCBhbGwgc3RvcmVkIG1lc3NhZ2VzICovIH19CiAgICAgICAgICAgIHt7IyBkZWYucG9zdE1lc3NhZ2VzIH19CiAgICAgICAgfQogICAgfQoKICAgIHJldHVybiByZW1vdmVkIHx8IFtdOwp9Cg==","base64")
 };
